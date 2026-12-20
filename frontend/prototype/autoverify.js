@@ -33,19 +33,28 @@ function datesIn(T) {
 // OCR often misreads an IFSC printed on a cheque ("UTlB(Xm294" for UTIB0000294). Correct the usual confusions and
 // rebuild the 11-character code: 4 letters, a fixed 0, then a 6-character branch code (branch codes are mostly digits).
 const ifscFromOcr = raw => {
+  // two readings: letters kept as read (branch codes can be alphanumeric, e.g. BARB0AIIMSX), and unreadable marks read as digits
   const s = String(raw || '').toUpperCase().replace(/[^A-Z0-9()|]/g, '');
-  if (s.length < 9 || s.length > 12) return null;
-  let bank = s.slice(0, 4).replace(/0/g, 'O').replace(/[1|L]/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B');
-  const OCR_DIGIT = { O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', B: '8', '(': '0', '|': '0' };
-  let rest = s.slice(4).replace(/[^0-9]/g, c => OCR_DIGIT[c] || '0');   // branch codes are mostly digits; unreadable marks become 0
-  if (rest.length === 6) rest = '0' + rest;
-  if (rest.length === 6 || rest.length === 7) { if (rest.length === 7 && rest[0] !== '0') return null; }
-  const code = bank + rest;
-  return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(code) ? code : null;
+  if (s.length < 9 || s.length > 12) return [];
+  const bank = s.slice(0, 4).replace(/0/g, 'O').replace(/[1|L]/g, 'I').replace(/5/g, 'S').replace(/8/g, 'B');
+  const fix = (rest, digitsOnly) => {
+    if (digitsOnly) rest = rest.replace(/[^0-9]/g, c => ({ O: '0', Q: '0', D: '0', I: '1', L: '1', Z: '2', S: '5', B: '8', '(': '0', '|': '0' }[c] || '0'));
+    else rest = rest.replace(/[(|]/g, '0');
+    if (rest.length === 6) rest = '0' + rest;
+    return bank + rest;
+  };
+  // the digit reading is only offered when OCR left an unreadable mark ( ( or | ); clean codes keep their letters
+  const marked = /[(|]/.test(String(raw || ''));
+  const out = [fix(s.slice(4), false), ...(marked ? [fix(s.slice(4), true)] : [])];
+  return [...new Set(out.filter(c => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(c)))];
 };
 // IFSC codes written after the label "IFS CODE" (also "IFSC"), read from OCR text; these are marked as derived
-const ifscOcrIn = T => { const out = []; for (const m of (T.U || '').matchAll(/IFS\s*C?\s*(?:CODE|COD)?\s*[-:.]?\s*([A-Za-z0-9()|]{8,12})/gi)) { const c = ifscFromOcr(m[1]); if (c) out.push(c); } return [...new Set(out)]; };
-const ifscIn = T => { const direct = [...new Set((T.U.match(/\b[A-Z]{4}[0O][A-Z0-9]{6}\b/g) || []).map(x => x.slice(0, 4) + '0' + x.slice(5)).filter(x => (x.slice(5).match(/\d/g) || []).length >= 3))]; return direct.length ? direct : ifscOcrIn(T); };
+const ifscOcrIn = T => { const out = []; for (const m of (T.U || '').matchAll(/IFS\s*C?\s*(?:CODE|COD)?\s*[-:.]?\s*([A-Za-z0-9()|]{8,12})/gi)) { for (const c of ifscFromOcr(m[1])) out.push(c); } return [...new Set(out)]; };
+// near-miss check: an OCR code that is within 2 characters of a code already in the bank directory (same bank prefix)
+const ifscLev = (a, b) => { const m = a.length, n = b.length; let prev = Array.from({ length: n + 1 }, (_, j) => j); for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; } return prev[n]; };
+/* ranking helper only: never replaces an OCR reading (a 2-character difference can be a different branch) */
+const ifscNear = c => { const dir = (typeof window !== 'undefined' && window.IFSC_DATA) || {}; if (dir[c]) return c; let best = null, bd = 3; for (const k of Object.keys(dir)) { if (k.slice(0, 4) !== c.slice(0, 4)) continue; const dd = ifscLev(c, k); if (dd < bd) { bd = dd; best = k; } } return best; };
+const ifscIn = T => { const direct = [...new Set((T.U.match(/\b[A-Z]{4}[0O][A-Z0-9]{6}\b/g) || []).map(x => x.slice(0, 4) + '0' + x.slice(5)).filter(x => (x.slice(5).match(/\d/g) || []).length >= 3))]; return direct.length ? direct : ifscOcrIn(T).sort((x, y) => ((window.IFSC_DATA || {})[y] ? 1 : 0) - ((window.IFSC_DATA || {})[x] ? 1 : 0)); };
 const DEG_WORDS = v => String(v || '').toUpperCase().split(/[,;\/]| AND /).map(x => x.replace(/[^A-Z]/g, '')).filter(x => x.length >= 2);
 
 /* compare one field */
