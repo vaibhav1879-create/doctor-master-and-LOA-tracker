@@ -1,6 +1,17 @@
 # Phone photo upload: design (not built yet)
 
-**Status: design only. Prototype-stage plan. Not production-ready.**
+**Status: prototype. The approval rule is built and tested on a test server copy. The phone screen is NOT built yet. Not production-ready.**
+
+## What is built now
+- `POST /api/upload` with header `X-Source: phone` stores the photo in `<doctor folder>/Pending approval/`, not in `Uploaded/`.
+- `POST /api/pending/decide` (checkers only, `approve` permission): Approved moves the file to `Uploaded/`; Rejected moves it to `Rejected/`. Nothing is deleted. The manifest row is written before the file moves.
+- Desktop upload dialog: "Photo taken on a phone" option. It creates a `doc` approval item; the document is attached to the doctor only after approval.
+- Tests: `PhonePhotoApprovalTests` in `tests/test_core.py` (approve, reject, refuse non-pending, refuse missing record, refuse bad verdict).
+
+## Still to build
+- The phone screen (mobile layout, camera capture).
+- Maker-checker is enforced in the desktop approval list only; the server checks the `approve` permission but not the requester.
+- Photo quality check, phone login over HTTPS, network-only access.
 
 ## Decision (confirmed by the user)
 Photos taken on a phone go to the **approval queue**. They never update the master directly.

@@ -974,14 +974,39 @@ function approvalSummary(a) {
   if (a.kind === 'merge') { const k = docById(a.keep), d = docById(a.dup); return `Retain <b>${esc(k.name)}</b> ${esc(k.drCode || k.id)} · remove duplicate <b>${esc(d.name)}</b> ${esc(d.drCode || d.id)}<br>Fill ${a.take.length} field(s) from the duplicate: ${esc(a.take.map(x => (COL[x] || {}).label || x).join(', ') || 'none')}<br><span class="hint">${esc(a.reason)}</span>`; }
   if (a.kind === 'new') { const d = docById(a.docId); return `New doctor ${esc(d.name)} · ${esc(d.drCode)} · Sun Code ${esc(d.gl || '—')} · ${esc(d.spec || '')}`; }
   if (a.kind === 'monthly') return `${a.items.length} doctor(s) → <b>LIVE</b> for ${ymLabel(a.ym)} although LOA is not valid`;
+  if (a.kind === 'doc') return `${esc(a.docType)} · <b>${esc(a.fileName)}</b> · photo taken on a phone, held in Pending approval. Not filed to the doctor until you approve.`;
+  if (a.kind === 'note') return esc(a.text || '');
   if (a.kind === 'import') return `${a.rows.length} row(s) from <b>${esc(a.file)}</b> — ${a.mode === 'new' ? 'new joinings' : a.rows.reduce((s, r) => s + r.changes.length, 0) + ' field changes'}`;
   return '';
+}
+/* Phone photo decision: the server moves the file (Pending approval -> Uploaded or Rejected) first.
+   The document is filed to the doctor only after the server confirms. */
+async function docDecide(a, verdict, c) {
+  let j;
+  try {
+    const r = await fetch('/api/pending/decide', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User': encodeURIComponent(me().username) }, body: JSON.stringify({ path: a.path, verdict }) });
+    j = await r.json();
+    if (!r.ok) { toast('Not done: ' + (j.error || r.status)); return; }
+  } catch (e) { toast('Server not reachable. Nothing was filed. Try again when the server is back.'); return; }
+  a.status = verdict; a.decidedBy = me().username; a.decidedAt = stamp(); a.comment = c;
+  const d = docById(a.docId);
+  if (verdict === 'Approved') {
+    const m = S.files[d.id] || (S.files[d.id] = {}), arr = m[a.docType] || (m[a.docType] = []);
+    const v = (arr.length ? Math.max(...arr.map(x => x.v)) : 0) + 1;
+    arr.push({ v, name: a.fileName, size: a.size, mime: mimeOf((a.fileName.split('.').pop() || '').toLowerCase()), sha: a.sha, by: a.by, at: a.at, key: null, path: j.path, sample: false, expiry: a.exp, remark: a.rm });
+    d.docs[a.docType] = true;
+    log('UPLOAD', d.drCode || d.id, a.docType, 'v' + v, 'v' + v + ' · ' + a.fileName + ' (phone photo, approved ' + a.id + ')', a.rm);
+  }
+  log(verdict.toUpperCase(), d.drCode || d.id, a.id + ' ' + a.title, '', verdict, c);
+  save(); rerender();
+  toast(`${a.id} ${verdict.toLowerCase()}${verdict === 'Approved' ? ': filed to ' + d.name : ': kept in Rejected'}`);
 }
 function decide(id, verdict) {
   const a = S.approvals.find(x => x.id === id);
   modal(`${verdict === 'Approved' ? 'Approve' : 'Reject'} ${a.id}`, `<div class="note mb">${esc(a.title)}<br>${approvalSummary(a)}</div><div class="field"><label>Comment * (goes to the change log)</label><textarea name="c" rows="3"></textarea></div>`,
     [{ t: 'Cancel' }, { t: 'Confirm ' + verdict.toLowerCase(), pri: verdict === 'Approved', dan: verdict !== 'Approved', fn: box => {
       const c = box.querySelector('[name=c]').value.trim(); if (!c) { fieldErr(box, 'c', 'Please add a comment'); return false; }
+      if (a.kind === 'doc') return docDecide(a, verdict, c);   // phone photo: the server moves the file first
       a.status = verdict; a.decidedBy = me().username; a.decidedAt = stamp(); a.comment = c;
       if (verdict === 'Approved') applyApproval(a);
       else { if (a.kind === 'new') docById(a.docId).rec = 'Rejected'; const im = S.imports.find(x => x.id === a.id); if (im) im.status = 'Rejected'; }
@@ -1487,7 +1512,7 @@ function uploadDialog(id, t, file) {
     <div class="field"><label>Document type *</label><select name="t">${types.map(x => `<option ${x === t ? 'selected' : ''}>${x}</option>`).join('')}</select>${types.length < DOC_TYPES.length ? `<div class="hint">You can upload ${me().scope === 'med' ? 'medical' : me().scope === 'hr' ? 'HR' : 'the allowed'} documents only.</div>` : ''}</div>
     <div class="field"><label>File *</label>${file ? `<div><b>${esc(file.name)}</b> <span class="hint">${(file.size / 1024).toFixed(0)} KB</span></div>` : `<input type="file" name="f" accept="${UPLOAD_EXT.map(e => '.' + e).join(',')}">`}</div>
     <div class="grid g2" style="gap:0 14px"><div class="field"><label>Valid until (if the document expires)</label><input type="date" name="exp"></div><div class="field"><label>Remark</label><input name="rm" placeholder="optional"></div></div>
-    <div class="hint">Allowed: ${UPLOAD_EXT.join(', ').toUpperCase()} · max ${MAX_MB} MB. A new upload becomes the next version; earlier versions are kept.</div><div id="dupWarn"></div>`,
+    <div class="hint">Allowed: ${UPLOAD_EXT.join(', ').toUpperCase()} · max ${MAX_MB} MB. A new upload becomes the next version; earlier versions are kept.</div><label class="ux-phone-chk"><input type="checkbox" name="ph"> Photo taken on a phone: hold for approval before it is filed</label><div id="dupWarn"></div>`,
     [{ t: 'Cancel' }, { t: 'Upload', pri: 1, fn: async box => {
       const doc = d || findDoctorInput(box.querySelector('[name=doc]').value);
       if (!doc) { fieldErr(box, 'doc', 'Pick a doctor from the list'); return false; }
@@ -1500,7 +1525,17 @@ function uploadDialog(id, t, file) {
       const sha = await sha256(f), dup = sha !== 'unavailable' && findSha(sha);
       if (dup && !dupAck) { dupAck = true; $('#dupWarn').innerHTML = `<div class="note warn mt">⚠ This exact file is already stored as <b>${esc(dup.t)}</b> v${dup.v.v} for <b>${esc(dup.d.name)}</b>. Click <b>Upload</b> again to save it anyway, or Cancel.</div>`; return false; }
       // save into the doctor's folder on the shared drive (via tools/serve.py); fall back to this browser only if the server is not reachable
-      const srv = await serverUpload(doc, type, f, exp, rm);
+      const phone = !!box.querySelector('[name=ph]').checked;
+      const srv = await serverUpload(doc, type, f, exp, rm, { phone });
+      if (phone) {
+        // phone photos are never filed directly: they wait in the approval queue until a checker decides
+        if (!srv) { toast('Server not reachable: a phone photo cannot be kept in this browser. Try again when the server is back.'); return false; }
+        const a = { id: nextCr(), kind: 'doc', title: `${type} photo from phone: ${doc.name}`, docId: doc.id, docType: type, path: srv.path, fileName: f.name, size: f.size, sha, exp: exp || null, rm: rm || '', by: me().username, at: stamp(), reason: 'Photo taken on a phone', status: 'Pending' };
+        S.approvals.unshift(a);
+        log('SUBMIT', doc.drCode || doc.id, a.id, '', `${type} photo waiting for approval`, rm);
+        save(); rerender(); toast(`${a.id} sent for approval. Not filed until a checker approves.`);
+        return;
+      }
       let key = null;
       if (!srv) { key = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); await idb.put(key, f); }
       const m = S.files[doc.id] || (S.files[doc.id] = {}), arr = m[type] || (m[type] = []);
@@ -1517,10 +1552,11 @@ function uploadDialog(id, t, file) {
     } }]);
 }
 
-async function serverUpload(doc, type, f, exp, rm) {
+async function serverUpload(doc, type, f, exp, rm, opts = {}) {
   if (!REAL || location.protocol === 'file:') return null;
   const enc = encodeURIComponent, folder = doc.folder || '';
   const h = { 'X-Doctor-Id': enc(doc.id), 'X-Doc-Type': enc(type), 'X-File-Name': enc(f.name), 'X-User': enc(me().username), 'X-Expiry': enc(exp || ''), 'X-Remark': enc(rm || '') };
+  if (opts.phone) h['X-Source'] = 'phone';
   if (folder) h['X-Folder'] = enc(folder); else h['X-New-Folder'] = enc(doc.name + ' - ' + (doc.spec || 'Speciality'));
   try {
     const r = await fetch('/api/upload', { method: 'POST', headers: h, body: f });

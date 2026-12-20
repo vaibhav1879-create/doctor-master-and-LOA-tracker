@@ -331,5 +331,72 @@ class PrivacyTests(ServerRuleTests):
         self.assertEqual(ss.migrate_privacy(), 0)
 
 
+
+class PhonePhotoApprovalTests(unittest.TestCase):
+    """Phone photos wait in 'Pending approval' and move only on a checker's decision. Runs on a temporary folder."""
+
+    def setUp(self):
+        import datetime
+        import serve
+        self.serve = serve
+        self.tmp = tempfile.mkdtemp()
+        self.files = os.path.join(self.tmp, 'Doctors Master')
+        self.manifest = os.path.join(self.tmp, 'database', 'uploads_manifest.csv')
+        self._saved = (serve.FILES, serve.MANIFEST)
+        serve.FILES, serve.MANIFEST = self.files, self.manifest
+        self.rel = 'Dr Test - Cardiology/Pending approval/2026-12-20 000000 PAN card - pan.jpg'
+        full = os.path.join(self.files, *self.rel.split('/'))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, 'wb') as fh:
+            fh.write(b'photo-bytes')
+        os.makedirs(os.path.dirname(self.manifest), exist_ok=True)
+        with open(self.manifest, 'w', newline='', encoding='utf-8-sig') as fh:
+            import csv
+            w = csv.writer(fh)
+            w.writerow(['rel_path', 'doctor_id', 'doc_type', 'original_name', 'uploaded_by', 'uploaded_at', 'sha256', 'size', 'valid_until', 'remark'])
+            w.writerow([self.rel, 'DM-1', 'PAN card', 'pan.jpg', 'preparer.1', '2026-12-20T00:00:00', 'abc', '11', '', 'PENDING APPROVAL (phone photo)'])
+        self.now = datetime
+
+    def tearDown(self):
+        import shutil
+        self.serve.FILES, self.serve.MANIFEST = self._saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_approve_moves_to_uploaded_and_records_it(self):
+        new = self.serve.decide_pending(self.rel, 'Approved', 'fin.controller')
+        self.assertTrue(new.startswith('Dr Test - Cardiology/Uploaded/'))
+        self.assertFalse(os.path.exists(os.path.join(self.files, *self.rel.split('/'))))
+        self.assertTrue(os.path.exists(os.path.join(self.files, *new.split('/'))))
+        import csv
+        with open(self.manifest, newline='', encoding='utf-8-sig') as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual(rows[-1]['rel_path'], new)
+        self.assertIn('Approved by fin.controller', rows[-1]['remark'])
+        self.assertEqual(rows[-1]['sha256'], 'abc')
+
+    def test_reject_keeps_the_file_in_rejected(self):
+        new = self.serve.decide_pending(self.rel, 'Rejected', 'medical.head')
+        self.assertTrue(new.startswith('Dr Test - Cardiology/Rejected/'))
+        self.assertTrue(os.path.exists(os.path.join(self.files, *new.split('/'))))
+
+    def test_refuses_a_file_that_is_not_pending(self):
+        with self.assertRaises(ValueError):
+            self.serve.decide_pending('Dr Test - Cardiology/Uploaded/x.jpg', 'Approved', 'fin.controller')
+
+    def test_refuses_a_file_with_no_record_and_does_not_move_it(self):
+        bad = 'Dr Test - Cardiology/Pending approval/no-record.jpg'
+        full = os.path.join(self.files, *bad.split('/'))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, 'wb') as fh:
+            fh.write(b'x')
+        with self.assertRaises(FileNotFoundError):
+            self.serve.decide_pending(bad, 'Approved', 'fin.controller')
+        self.assertTrue(os.path.exists(full))
+
+    def test_refuses_a_bad_verdict(self):
+        with self.assertRaises(ValueError):
+            self.serve.decide_pending(self.rel, 'Maybe', 'fin.controller')
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

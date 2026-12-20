@@ -118,6 +118,52 @@ def manifest_row(rel, doctor_id, doc_type, name, user, now, sha, size, remark):
         w.writerow([rel, doctor_id, doc_type, name, user, now.isoformat(timespec='seconds'), sha, size, '', remark])
 
 
+PENDING_DIR = 'Pending approval'   # phone photos wait here until a checker decides
+REJECTED_DIR = 'Rejected'          # rejected phone photos are kept here, never deleted
+
+
+def _unique_path(full):
+    base, ext = os.path.splitext(full)
+    out, n = full, 1
+    while os.path.exists(lp(out)):
+        out, n = f'{base} ({n}){ext}', n + 1
+    return out
+
+
+def _manifest_row_for(rel):
+    """The last manifest row for a stored file, or None."""
+    if not os.path.exists(MANIFEST):
+        return None
+    with open(MANIFEST, newline='', encoding='utf-8-sig') as fh:
+        rows = list(csv.DictReader(fh))
+    hit = [r for r in rows if r.get('rel_path') == rel]
+    return hit[-1] if hit else None
+
+
+def decide_pending(rel, verdict, decided_by):
+    """Approve (move to Uploaded) or reject (move to Rejected) a phone photo held in 'Pending approval'.
+    The manifest records the move BEFORE the file moves, so no file moves without a record."""
+    if verdict not in ('Approved', 'Rejected'):
+        raise ValueError('verdict must be Approved or Rejected')
+    parts = [p for p in rel.replace('\\', '/').split('/') if p not in ('', '.', '..')]
+    if PENDING_DIR not in parts or len(parts) < 3:
+        raise ValueError('not a pending file')
+    full = in_files(rel)
+    old = _manifest_row_for(rel)
+    if not full or not old:
+        raise FileNotFoundError('pending file or its record not found')
+    i = parts.index(PENDING_DIR)
+    dest_dir = os.path.join(FILES, *parts[:i], 'Uploaded' if verdict == 'Approved' else REJECTED_DIR)
+    now = datetime.datetime.now()
+    dest = _unique_path(os.path.join(dest_dir, parts[-1]))
+    new_rel = os.path.relpath(dest, FILES).replace(os.sep, '/')
+    manifest_row(new_rel, old['doctor_id'], old['doc_type'], old['original_name'], decided_by, now,
+                 old['sha256'], old['size'], f"{verdict} by {decided_by} · from {rel}")
+    os.makedirs(lp(dest_dir), exist_ok=True)
+    os.replace(lp(full), lp(dest))
+    return new_rel
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.jfif': 'image/jpeg', '.js': 'text/javascript'}
 
@@ -334,6 +380,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.reply(500, {'error': str(e)})
         if route == '/api/extract':
             return self.extract()
+        if route == '/api/pending/decide':
+            return self.pending_decide()
         if urllib.parse.urlsplit(self.path).path != '/api/upload':
             return self.reply(404, {'error': 'not found'})
         # same-origin only (blocks other web pages from posting files here)
@@ -359,7 +407,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         now = datetime.datetime.now()
         safe_type = re.sub(r'\s+', ' ', BAD.sub(' ', doc_type.replace('/', '-'))).strip()
         safe_name = re.sub(r'\s+', ' ', BAD.sub('_', name)).strip() or 'document.' + ext
-        rel_dir = os.path.join(target, 'Uploaded')
+        phone = h('X-Source').lower() == 'phone'
+        rel_dir = os.path.join(target, PENDING_DIR if phone else 'Uploaded')
         fname = f"{now:%Y-%m-%d %H%M%S} {safe_type} - {safe_name}"
         with LOCK:
             os.makedirs(lp(os.path.join(FILES, rel_dir)), exist_ok=True)
@@ -373,8 +422,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 w = csv.writer(fh)
                 if new:
                     w.writerow(['rel_path', 'doctor_id', 'doc_type', 'original_name', 'uploaded_by', 'uploaded_at', 'sha256', 'size', 'valid_until', 'remark'])
-                w.writerow([rel, h('X-Doctor-Id'), doc_type, name, self.user or h('X-User'), now.isoformat(timespec='seconds'), sha, size, h('X-Expiry'), h('X-Remark')])
-        self.reply(200, {'path': rel, 'folder': target, 'sha': sha, 'size': size, 'at': now.strftime('%Y-%m-%d %H:%M')})
+                remark = h('X-Remark')
+                if phone:
+                    remark = 'PENDING APPROVAL (phone photo)' + (' · ' + remark if remark else '')
+                w.writerow([rel, h('X-Doctor-Id'), doc_type, name, self.user or h('X-User'), now.isoformat(timespec='seconds'), sha, size, h('X-Expiry'), remark])
+        self.reply(200, {'path': rel, 'folder': target, 'sha': sha, 'size': size, 'at': now.strftime('%Y-%m-%d %H:%M'), 'pending': phone})
 
 
 def _extract(self):
@@ -414,6 +466,30 @@ def _extract(self):
 
 
 Handler.extract = _extract
+
+
+def _pending_decide(self):
+    origin = self.headers.get('Origin')
+    if origin and not same_origin(self, origin):
+        return self.reply(403, {'error': 'cross-origin request refused'})
+    if not self.user:
+        return self.reply(401, {'error': 'sign in first'})
+    perms, _ = state_store.user_perms(self.user)
+    if 'approve' not in perms:
+        return self.reply(403, {'error': 'only a checker can approve or reject'})
+    size = int(self.headers.get('Content-Length') or 0)
+    try:
+        j = json.loads(self.rfile.read(min(size, 1 << 16)) or b'{}')
+    except ValueError:
+        return self.reply(400, {'error': 'bad request'})
+    try:
+        new_rel = decide_pending(str(j.get('path', '')), str(j.get('verdict', '')), self.user)
+    except (ValueError, FileNotFoundError) as e:
+        return self.reply(400, {'error': str(e)})
+    self.reply(200, {'path': new_rel})
+
+
+Handler.pending_decide = _pending_decide
 
 
 def _pdf_arg(self):
