@@ -99,6 +99,7 @@ const SYNC = (() => {
     return ops;
   }
   function note(msg, bad) {
+    if (bad) SYNC.failed = msg; else if (msg === 'Saved') SYNC.failed = null;
     let el = document.getElementById('syncnote');
     if (!el) { el = document.createElement('div'); el.id = 'syncnote'; el.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99;padding:7px 12px;border-radius:8px;font-size:12.5px;box-shadow:0 2px 10px rgba(0,0,0,.15)'; document.body.appendChild(el); }
     el.style.background = bad ? '#fef2f2' : '#f0fdf4'; el.style.color = bad ? '#991b1b' : '#166534'; el.style.border = '1px solid ' + (bad ? '#fecaca' : '#bbf7d0');
@@ -142,7 +143,7 @@ const SYNC = (() => {
       if (r.status === 401) { location.href = '/login.html'; return; }
       if (r.status === 409 && res.coll) { busy = false; return renumber(res.coll, res.key); }
       if (!r.ok) {
-        note('Not saved: ' + (res.error || r.status), true);
+        note('Not saved: ' + (res.error || r.status), true); SYNC.failedOps = ops.length;
         modal('This change was not saved', `<div class="note warn">${esc(res.error || 'The server refused the change.')}</div><div class="hint mt">The screen will now reload the saved data from the server.</div>`, [{ t: 'Reload', pri: 1, fn: () => location.reload() }]);
         return;
       }
@@ -156,8 +157,10 @@ const SYNC = (() => {
         redrawNeeded = true;
       });
       if (applyIncoming(res.changes) || redrawNeeded) redraw();
+      SYNC.lastSavedAt = new Date().toISOString(); SYNC.failedOps = 0;
       note('Saved'); setTimeout(() => note(''), 1500);
     } catch (e) {
+      SYNC.failedOps = ops.length;
       note('Server not reachable — your change is kept on screen and will be saved when it is back', true);
       setTimeout(schedule, 10000);
     } finally { busy = false; if (again) { again = false; schedule(); } }

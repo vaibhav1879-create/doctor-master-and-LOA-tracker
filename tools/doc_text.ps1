@@ -47,6 +47,15 @@ try {
     foreach ($rot in @('None', 'Clockwise90Degrees', 'Clockwise270Degrees', 'Clockwise180Degrees')) {
       $tf = New-Object Windows.Graphics.Imaging.BitmapTransform
       $tf.Rotation = [Windows.Graphics.Imaging.BitmapRotation]::$rot
+      # small images (a cheque strip, a cropped stamp) are enlarged first: OCR misses text under ~30 px high
+      $w0 = [double]$dec.PixelWidth; $h0 = [double]$dec.PixelHeight
+      $k = [Math]::Min(8.0, [Math]::Ceiling(1400.0 / [Math]::Max(1.0, [Math]::Max($w0, $h0))))
+      if ($k -gt 1) {
+        $sw = [uint32]($w0 * $k); $sh = [uint32]($h0 * $k)
+        if ($rot -eq 'Clockwise90Degrees' -or $rot -eq 'Clockwise270Degrees') { $t = $sw; $sw = $sh; $sh = $t }
+        $tf.ScaledWidth = $sw; $tf.ScaledHeight = $sh
+        $tf.InterpolationMode = [Windows.Graphics.Imaging.BitmapInterpolationMode]::Fant
+      }
       $bmp = Await ($dec.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $tf,
           [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation, [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
       $res = Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])

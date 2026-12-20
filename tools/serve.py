@@ -62,7 +62,7 @@ LOCK = threading.Lock()
 OCR_LOCK = threading.Lock()                       # one OCR at a time - keeps the PC responsive
 OCR_CACHE = os.path.join(ROOT, 'database', 'ocr_cache')
 OCR_PS = os.path.join(ROOT, 'tools', 'doc_text.ps1')
-OCR_READER = 2                                    # bump when doc_text.ps1 changes: older cached text is read again
+OCR_READER = 3                                    # bump when doc_text.ps1 changes: older cached text is read again
 PAGE_CACHE = os.path.join(ROOT, 'database', 'page_cache')
 OCR_EXT = {'pdf', 'jpg', 'jpeg', 'png', 'jfif', 'bmp', 'tif', 'tiff', 'docx'}
 

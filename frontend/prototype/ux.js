@@ -43,6 +43,11 @@
   .ux-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px}
   .ux-list li{line-height:1.4}
   .ux-owners{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+  .dup-t{width:100%;table-layout:auto}
+  .dup-t th,.dup-t td{vertical-align:top;white-space:normal}
+  .dup-t th{min-width:0}
+  .dup-t td.dup-act{white-space:normal;min-width:170px}
+  .dup-t td.dup-act .btn{display:inline-flex;margin:2px 4px 2px 0}
   .ux-glance-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
   .ux-glance-k{text-align:left;border:1px solid var(--line-2);background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
   .ux-glance-k:hover{border-color:var(--brand);box-shadow:0 4px 12px rgba(11,60,93,.1)}
@@ -268,21 +273,47 @@ VIEWS.approvals = function () {
 };
 function uxBulk(verdict) {
   const ids = [...document.querySelectorAll('#view .ux-pick:checked')].map(c => c.dataset.id);
-  const list = ids.map(id => S.approvals.find(a => a.id === id)).filter(uxEligible);
-  if (!list.length) return toast('Nothing you may decide is selected');
-  modal(`${verdict === 'Approved' ? 'Approve' : 'Reject'} ${list.length} request${list.length === 1 ? '' : 's'}`,
-    `<div class="note mb">${list.map(a => `<div><b>${esc(a.id)}</b> · ${esc(a.title)}</div>`).join('')}</div>
-     <div class="field"><label>Comment * (the same comment goes to the change log for each one)</label><textarea name="c" rows="3"></textarea></div>`,
+  const picked = ids.map(id => S.approvals.find(a => a.id === id)).filter(uxEligible);
+  if (!picked.length) return toast('Nothing you may decide is selected');
+  const BATCH = 50, big = picked.length > 20;
+  const groups = {};
+  picked.forEach(a => { const k = a.title.replace(/\b[A-Z]{2,}\d*\b/g, '').trim(); groups[k] = (groups[k] || 0) + 1; });
+  const groupRows = Object.entries(groups).map(([k, n]) => `<div><b>${n.toLocaleString('en-IN')}</b> × ${esc(k)}</div>`).join('');
+  const sample = picked.slice(0, 5).map(a => `<div class="mono small">${esc(a.id)} · ${esc(a.title)}</div>`).join('');
+  const verb = verdict === 'Approved' ? 'Approve' : 'Reject';
+  modal(`${verb} requests — review first`, `
+    <div class="note mb"><b>${picked.length.toLocaleString('en-IN')} selected</b>${groupRows}<div class="hint mt">First five:</div>${sample}</div>
+    ${verdict === 'Approved' ? `<div class="field"><label>How many to ${verb.toLowerCase()} now (groups of ${BATCH})</label><input name="n" type="number" min="1" max="${picked.length}" value="${Math.min(picked.length, BATCH)}"><div class="hint">The rest stay pending for the next batch.</div></div>` : ''}
+    ${big ? `<div class="field"><label>Type the number to confirm (${picked.length.toLocaleString('en-IN')} requests) *</label><input name="cnt" inputmode="numeric" placeholder="${picked.length}"></div>` : ''}
+    <div class="field"><label>Comment * (the same comment goes to the change log for each one)</label><textarea name="c" rows="3"></textarea></div>`,
     [{ t: 'Cancel' }, { t: 'Confirm ' + verdict.toLowerCase(), pri: verdict === 'Approved', dan: verdict !== 'Approved', fn: box => {
       const c = box.querySelector('[name=c]').value.trim(); if (!c) { fieldErr(box, 'c', 'Please add a comment'); return false; }
+      if (big && box.querySelector('[name=cnt]').value.trim() !== String(picked.length)) { fieldErr(box, 'cnt', `Type ${picked.length} to confirm`); return false; }
+      let n = picked.length;
+      if (verdict === 'Approved') { n = Math.max(1, Math.min(picked.length, +box.querySelector('[name=n]').value || BATCH)); }
+      const list = picked.slice(0, n);
       const now = list.filter(a => a.status === 'Pending');   // re-check: someone may have decided one meanwhile
       now.forEach(a => {
         a.status = verdict; a.decidedBy = me().username; a.decidedAt = stamp(); a.comment = c;
         if (verdict === 'Approved') applyApproval(a);
         log(verdict.toUpperCase(), a.docId ? docById(a.docId).drCode : '', a.id + ' ' + a.title, '', verdict, c);
       });
-      save(); rerender(); toast(`${now.length} request${now.length === 1 ? '' : 's'} ${verdict.toLowerCase()} — logged`);
+      save(); rerender();
+      uxConfirmSaved(now.length, verdict);
     } }]);
+}
+/* after a bulk decision: say how many the server actually stored, or that it failed */
+function uxConfirmSaved(n, verdict) {
+  const t0 = Date.now();
+  const check = () => {
+    if (SYNC.failed) return toast(`Not saved on the server: ${SYNC.failed}. Use Retry save at the top.`);
+    if (SYNC.on && (!SYNC.lastSavedAt || Date.parse(SYNC.lastSavedAt) < t0)) {
+      if (Date.now() - t0 > 15000) return toast(`${n} request${n === 1 ? '' : 's'} ${verdict.toLowerCase()} on screen — the server has not confirmed yet. Check the banner.`);
+      return setTimeout(check, 500);
+    }
+    toast(`Server confirmed ${n.toLocaleString('en-IN')} request${n === 1 ? '' : 's'} ${verdict.toLowerCase()} — logged`);
+  };
+  setTimeout(check, 600);
 }
 
 /* ---------- 4b. undo for a direct save (60 seconds; the undo is itself logged) ---------- */
@@ -502,3 +533,17 @@ function uxRecordDpdp(d, key) {
 
 /* first sign-in: the tour, once per user */
 setTimeout(() => { if (document.getElementById('nav') && me()) uxTour(); }, 2500);
+
+/* ---------- 8. save status banner: a failed save stays visible until it is saved ---------- */
+function uxSaveBanner() {
+  let b = document.getElementById('uxSaveBanner');
+  if (!SYNC.on || !SYNC.failed) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement('div'); b.id = 'uxSaveBanner'; b.setAttribute('role', 'alert');
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:200;background:#991b1b;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;font-size:14px;box-shadow:0 2px 12px rgba(0,0,0,.25)';
+    document.body.appendChild(b);
+  }
+  const n = SYNC.failedOps || 0;
+  b.innerHTML = `<b>${n ? n.toLocaleString('en-IN') + ' change' + (n === 1 ? '' : 's') + ' not saved on the server. ' : ''}</b><span style="flex:1">${esc(SYNC.failed)}. Your screen still shows them; they are not in the master until saved.</span><button class="btn sm" style="background:#fff;color:#991b1b" onclick="SYNC.flush()">Retry save</button>`;
+}
+setInterval(uxSaveBanner, 1500);
