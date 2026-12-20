@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doctor Contract Management &amp; Compliance — Gleneagles Hospital, Parel</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <!-- F-pattern: 1st horizontal band = brand, page context, month, search, user -->
+  <header class="top">
+    <a class="brand" href="#" onclick="go('home');return false" title="Go to Dashboard">
+      <img src="assets/logo.png" alt="Gleneagles Hospital, Parel, Mumbai">
+      <span class="appname"><b>Doctor Contract Management &amp; Compliance</b><span>Doctor Master · LOA · Documents</span></span>
+    </a>
+    <div class="gsearch"><input id="gsearch" placeholder="Search doctor, speciality, Dr code, PAN…  ( / )" aria-label="Search doctors"></div>
+    <div class="period" title="Month used for month-wise status across the app">
+      <label>Month</label>
+      <button id="pprev" title="Previous month" aria-label="Previous month">‹</button>
+      <select id="pm" aria-label="Month"></select>
+      <select id="py" aria-label="Year"></select>
+      <button id="pnext" title="Next month" aria-label="Next month">›</button>
+    </div>
+    <div class="who"><div class="avatar" id="av"></div><div><small>Signed in as (demo switch)</small><select id="user" aria-label="Signed-in user"></select></div></div>
+  </header>
+  <!-- F-pattern: vertical stem = navigation down the left edge -->
+  <aside class="side">
+    <nav class="nav" id="nav"></nav>
+    <div class="foot">v0.4 · data kept on the hospital server<br>Press <span class="kbd">/</span> to search · <span class="kbd">Esc</span> to close</div>
+  </aside>
+  <div class="main">
+    <div class="pagehead"><div><h1 id="title">Dashboard</h1><div class="crumb" id="crumb"></div></div></div>
+    <div class="banner" id="banner"></div>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Doctor details"></aside>
+<div class="viewer" id="viewer" aria-label="Document viewer"></div>
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="master_data.js" onerror="window.MASTER_DATA=null"></script>
+<script src="data.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+<script src="dups.js"></script>
+<script src="integration.js"></script>
+<script src="autoverify.js"></script>
+<script src="split.js"></script>
+<script src="ifsc_data.js" onerror="window.IFSC_DATA=null"></script>
+<script src="ifsc.js"></script>
+<script src="docfields_data.js"></script>
+<script src="mmcweb_data.js"></script>
+<script src="docfields.js"></script>
+<script src="compliance.js"></script>
+<script src="ux.js"></script>
+<script src="auth.js"></script>
+<script src="colresize.js"></script>
+</body>
+</html>

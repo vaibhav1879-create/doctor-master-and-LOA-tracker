@@ -1,0 +1,36 @@
+# Personal and hospital data: never pushed
+Doctors Master/
+reports/
+database/
+logo/
+integration/
+.claude/
+
+# Local settings, secrets, caches and trial copies
+*.db
+*.db-journal
+*.sqlite
+*.log
+*.xlsx
+*.csv
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.key
+*.pem
+*.p12
+.env
+.env.*
+config.local.json
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Generated from the doctor master (contain doctor data): rebuilt locally, never pushed
+frontend/prototype/master_data.js
+frontend/prototype/docfields_data.js
+frontend/prototype/mmcweb_data.js
+frontend/prototype/ifsc_data.js

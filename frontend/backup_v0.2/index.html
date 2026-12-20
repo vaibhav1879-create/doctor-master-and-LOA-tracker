@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doctor Master &amp; LOA Tracker — UI Prototype v0.2</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">DM</div><div><b>Doctor Master &amp; LOA</b><span>CDKD · Gleneagles Hospital, Parel</span></div></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="foot">v0.2 prototype · data stays in this browser<br>Press <span class="kbd" style="color:#333">/</span> to search</div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <div><h1 id="title">Dashboard</h1><div class="crumb" id="crumb"></div></div>
+      <div class="period" title="Month used for month-wise status across the app">
+        <label>Month</label>
+        <button id="pprev" title="Previous month">‹</button>
+        <select id="pm" aria-label="Month"></select>
+        <select id="py" aria-label="Year"></select>
+        <button id="pnext" title="Next month">›</button>
+      </div>
+      <div class="gsearch"><input id="gsearch" placeholder="Search doctor, Dr code, Sun code, PAN…" aria-label="Search doctors"></div>
+      <div class="who"><div class="avatar" id="av"></div><div><small>Signed in as (demo switch)</small><select id="user" aria-label="Signed-in user"></select></div></div>
+    </header>
+    <div class="banner">⚠ SAMPLE DATA — generated test doctors only. Real data loads after the seed import and reconciliation are approved.</div>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Doctor details"></aside>
+<div class="viewer" id="viewer" aria-label="Document viewer"></div>
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

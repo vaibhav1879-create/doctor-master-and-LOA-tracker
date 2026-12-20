@@ -1,0 +1,8 @@
+{
+  "mode": "test",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "session_hours": 10,
+  "certfile": "",
+  "keyfile": ""
+}
