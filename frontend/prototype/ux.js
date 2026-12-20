@@ -31,6 +31,13 @@
   .ux-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
   .ux-tile{border-radius:14px;padding:12px 14px;color:#fff;transition:transform .15s ease;box-shadow:0 6px 16px rgba(0,0,0,.12)}
   .ux-tile:hover{transform:translateY(-2px)}
+  .ux-tile{cursor:pointer}
+  .ux-hi{background:linear-gradient(135deg,#991b1b,#dc2626)}
+  .ux-med{background:linear-gradient(135deg,#fde68a,#fbbf24);color:#422006}
+  .ux-low{background:linear-gradient(135deg,#334155,#475569)}
+  .ux-tile .l{font-weight:600}
+  .gsearch{flex:1 1 160px;min-width:140px;max-width:420px}
+  .who select{max-width:150px}
   .ux-tile .n{font-size:26px;font-weight:750;line-height:1.1}
   .ux-tile .l{font-size:12px;opacity:.92}
   .ux-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px}
@@ -106,9 +113,9 @@ function uxTodo() {
   return `<div class="card ux-todo" style="margin-bottom:14px"><div class="hd"><h3>Your to-do · ${list.length} open</h3><span class="sp"></span>
       <button class="btn sm" onclick="go('work')">Open My Work →</button></div><div class="bd">
     <div class="ux-tiles">
-      <div class="ux-tile" style="background:linear-gradient(135deg,#dc2626,#f97316)"><div class="n" data-count="${n('high')}">${n('high')}</div><div class="l">High priority</div></div>
-      <div class="ux-tile" style="background:linear-gradient(135deg,#d97706,#facc15)"><div class="n" data-count="${n('med')}">${n('med')}</div><div class="l">Medium</div></div>
-      <div class="ux-tile" style="background:linear-gradient(135deg,#475569,#94a3b8)"><div class="n" data-count="${n('low')}">${n('low')}</div><div class="l">Low</div></div>
+      <div class="ux-tile ux-hi" role="button" tabindex="0" onclick="go('nc',{sev:'high'})" onkeydown="if(event.key==='Enter')go('nc',{sev:'high'})" aria-label="${n('high')} high priority items, open list"><div class="n" data-count="${n('high')}">${n('high')}</div><div class="l">High priority</div></div>
+      <div class="ux-tile ux-med" role="button" tabindex="0" onclick="go('nc',{sev:'med'})" onkeydown="if(event.key==='Enter')go('nc',{sev:'med'})" aria-label="${n('med')} medium items, open list"><div class="n" data-count="${n('med')}">${n('med')}</div><div class="l">Medium</div></div>
+      <div class="ux-tile ux-low" role="button" tabindex="0" onclick="go('nc',{sev:'low'})" onkeydown="if(event.key==='Enter')go('nc',{sev:'low'})" aria-label="${n('low')} low items, open list"><div class="n" data-count="${n('low')}">${n('low')}</div><div class="l">Low</div></div>
     </div>
     <ol class="ux-list">${top.map(i => `<li><a href="#" onclick="openDoc('${i.d.id}','Overview');return false"><b>${esc(i.d.name)}</b></a> — ${esc(i.text)} <span class="badge ${SEV[i.sev][1]}">${SEV[i.sev][0]}</span></li>`).join('')}</ol>
     ${list.length > top.length ? `<div class="hint mt">+ ${list.length - top.length} more in My Work</div>` : ''}
@@ -287,6 +294,13 @@ Object.assign(HELP, {
   legal: 'Live status of your legal duties: consent notices, data-principal requests, incidents and retention.',
   audit: 'Who changed what and when. The log cannot be edited or deleted.'
 });
+
+/* ---------- 2c. tiles open Non-compliance filtered by severity ---------- */
+const _nc = VIEWS.nc;
+VIEWS.nc = function (o = {}) {
+  if (o.sev !== undefined) nc.sev = o.sev;
+  return _nc(o);
+};
 
 /* ---------- 5b. page change animation ---------- */
 const _go3 = go;
