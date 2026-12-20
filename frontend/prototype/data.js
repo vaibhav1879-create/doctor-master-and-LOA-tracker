@@ -191,6 +191,7 @@ const COLS = [
   ['remarks', 'Remarks', 'Remarks', 'core', 'text'],
   ['mmcNo', 'MMC Registration Number', 'MMC Registration Number', 'qual', 'mono'],
   ['mmcValid', 'Registration Valid upto', 'Registration Valid Upto', 'qual', 'date'],
+  ['ptec', 'PTEC Number (Prof. Tax)', 'PTEC Number', 'qual', 'mono'],
   ['mmcWebCheck', 'MMC Website Check', 'MMC website check (derived)', 'qual', 'text'],
   ['regCouncil', 'Registration Council', 'Registration council (MMC / other)', 'qual', 'text'],
   ['regDate', 'Registration Date', 'Registration date', 'qual', 'date'],
@@ -219,7 +220,7 @@ const COL = Object.fromEntries(COLS.map(c => [c.key, c]));
 /* Changes to these fields never apply directly — they go to the Finance Controller (maker-checker) */
 const SENSITIVE = ['drCode', 'gl', 'pan', 'aadhaar', 'bank', 'bankName', 'branch', 'bankAddr', 'ifsc', 'acctName', 'loa', 'start', 'end', 'indemFrom', 'indemTo', 'indemSum', 'regCouncil'];
 /* Who may correct which field (Medical Head / HR Head are limited to their area) */
-const FIELD_OWNER = { panLink: 'fin', dpdpNotice: 'hr', dpdpConsent: 'hr', dpdpWithdrawn: 'hr', loaStampNo: 'fin', loaStampDate: 'fin', loaStampAmt: 'fin', aadhaar: 'hr', qual: 'med', exp: 'med', mmcNo: 'med', mmcValid: 'med', indemDate: 'med', indemnity: 'med', mobile: 'hr', whatsapp: 'hr', email: 'hr', dob: 'hr', address: 'hr', empDate: 'hr', empType: 'hr',
+const FIELD_OWNER = { ptec: 'hr', panLink: 'fin', dpdpNotice: 'hr', dpdpConsent: 'hr', dpdpWithdrawn: 'hr', loaStampNo: 'fin', loaStampDate: 'fin', loaStampAmt: 'fin', aadhaar: 'hr', qual: 'med', exp: 'med', mmcNo: 'med', mmcValid: 'med', indemDate: 'med', indemnity: 'med', mobile: 'hr', whatsapp: 'hr', email: 'hr', dob: 'hr', address: 'hr', empDate: 'hr', empType: 'hr',
   resumeDate: 'hr', resumeSummary: 'hr', cvInstitutions: 'hr', memberships: 'med', fellowships: 'med',
   ugDegree: 'med', ugInstitute: 'med', ugYear: 'med', pgDegree: 'med', pgSubject: 'med', pgInstitute: 'med', pgYear: 'med', superSpec: 'med', superInstitute: 'med', superYear: 'med' };
 const REQUIRED_NEW = ['drCode', 'name', 'tl', 'spec', 'empType'];
