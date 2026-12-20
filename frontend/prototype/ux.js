@@ -42,6 +42,23 @@
   .ux-tile .l{font-size:12px;opacity:.92}
   .ux-list{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px}
   .ux-list li{line-height:1.4}
+  .ux-owners{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+  .ux-glance-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
+  .ux-glance-k{text-align:left;border:1px solid var(--line-2);background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+  .ux-glance-k:hover{border-color:var(--brand);box-shadow:0 4px 12px rgba(11,60,93,.1)}
+  .ux-glance-k b{font-size:22px;color:var(--navy)}
+  .ux-glance-k span{font-size:12px;color:var(--mute)}
+  .ux-glance-k.bad{border-color:#fca5a5;background:#fff7f7}
+  .ux-glance-k.warn{border-color:#fcd34d;background:#fffbeb}
+  .ux-glance-t{width:100%;border-collapse:collapse}
+  .ux-glance-t th{font-size:12px;color:var(--mute);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  .ux-glance-t td{padding:8px;border-bottom:1px solid var(--line)}
+  @media (max-width:1100px){.ux-glance-row{grid-template-columns:repeat(2,1fr)}}
+  .ux-owner{display:flex;align-items:center;gap:8px;border:1px solid var(--line-2);background:#fff;border-radius:12px;padding:8px 12px;cursor:pointer}
+  .ux-owner:hover{border-color:var(--brand)}
+  .ux-owner b{font-size:16px}
+  .ux-owner .hint{margin:0}
+  .ux-todo .sec{margin:12px 0 6px}
   .ux-idrow{margin-bottom:12px}
   .ux-idrow dt{color:var(--mute)}
   .ux-bulk{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--teal-l);border:1px solid #bfe3ee;border-radius:12px;margin:10px 0;flex-wrap:wrap}
@@ -101,38 +118,84 @@ function uxIdCard(d) {
     <dl class="kv" style="margin:0">${row('pan', 'PAN')}${row('bank', 'Bank account')}${row('aadhaar', 'Aadhaar')}</dl></div>`;
 }
 const _ovTab = DTABS.Overview;
-DTABS.Overview = d => uxIdCard(d) + _ovTab(d);
+DTABS.Overview = d => uxIdCard(d) + uxConsentCard(d) + _ovTab(d);
 
 /* ---------- 2. home: "Your to-do" for the signed-in role ---------- */
 function uxTodo() {
   const list = myIssues();
   if (!list.length) return '';
   const rank = { high: 0, med: 1, low: 2 };
+  const byRank = (a, b) => rank[a.sev] - rank[b.sev];
   const n = s => list.filter(i => i.sev === s).length;
-  const top = [...list].sort((a, b) => rank[a.sev] - rank[b.sev]).slice(0, 8);
-  return `<div class="card ux-todo" style="margin-bottom:14px"><div class="hd"><h3>Your to-do · ${list.length} open</h3><span class="sp"></span>
+  // LOA and registration items: contracts and registrations to act on (MMC expiry / within 60 days, indemnity, LOA ending)
+  const isDue = i => i.kind === 'loa' || /^M-MMC|^M-INDEXP/.test(i.code || '');
+  const due = list.filter(isDue).sort(byRank);
+  const dueLabel = i => i.kind === 'loa' ? 'LOA' : i.code.startsWith('M-INDEXP') ? 'Indemnity' : 'MMC';
+  const top = list.filter(i => !isDue(i)).sort(byRank).slice(0, 5);
+  // Breakdown by owner (only owners who have items for this user)
+  const owners = Object.keys(OWNERS).map(o => ({ o, total: list.filter(i => i.owner === o).length, high: list.filter(i => i.owner === o && i.sev === 'high').length })).filter(x => x.total);
+  const row = i => `<li><a href="#" onclick="openDoc('${i.d.id}','Overview');return false"><b>${esc(i.d.name)}</b></a> — ${esc(i.text)} <span class="badge ${SEV[i.sev][1]}">${SEV[i.sev][0]}</span></li>`;
+  return `<div class="card ux-todo" style="margin-bottom:14px"><div class="hd"><h3>Your to-do · ${list.length.toLocaleString('en-IN')} open</h3><span class="sp"></span>
       <button class="btn sm" onclick="go('work')">Open My Work →</button></div><div class="bd">
     <div class="ux-tiles">
       <div class="ux-tile ux-hi" role="button" tabindex="0" onclick="go('nc',{sev:'high'})" onkeydown="if(event.key==='Enter')go('nc',{sev:'high'})" aria-label="${n('high')} high priority items, open list"><div class="n" data-count="${n('high')}">${n('high')}</div><div class="l">High priority</div></div>
       <div class="ux-tile ux-med" role="button" tabindex="0" onclick="go('nc',{sev:'med'})" onkeydown="if(event.key==='Enter')go('nc',{sev:'med'})" aria-label="${n('med')} medium items, open list"><div class="n" data-count="${n('med')}">${n('med')}</div><div class="l">Medium</div></div>
       <div class="ux-tile ux-low" role="button" tabindex="0" onclick="go('nc',{sev:'low'})" onkeydown="if(event.key==='Enter')go('nc',{sev:'low'})" aria-label="${n('low')} low items, open list"><div class="n" data-count="${n('low')}">${n('low')}</div><div class="l">Low</div></div>
     </div>
-    <ol class="ux-list">${top.map(i => `<li><a href="#" onclick="openDoc('${i.d.id}','Overview');return false"><b>${esc(i.d.name)}</b></a> — ${esc(i.text)} <span class="badge ${SEV[i.sev][1]}">${SEV[i.sev][0]}</span></li>`).join('')}</ol>
-    ${list.length > top.length ? `<div class="hint mt">+ ${list.length - top.length} more in My Work</div>` : ''}
+    <div class="ux-owners">${owners.map(x => `<button class="ux-owner" onclick="go('nc',{owner:'${x.o}'})"><span class="badge ${OWNER_BADGE[x.o]}">${OWNERS[x.o]}</span><b>${x.total.toLocaleString('en-IN')}</b><span class="hint">${x.high.toLocaleString('en-IN')} high</span></button>`).join('')}</div>
+    ${due.length ? `<div class="sec">LOA and registration · ${due.length.toLocaleString('en-IN')}</div><ol class="ux-list">${due.slice(0, 5).map(i => `<li><span class="badge b-bad">${dueLabel(i)}</span> <a href="#" onclick="openDoc('${i.d.id}','Overview');return false"><b>${esc(i.d.name)}</b></a> — ${esc(i.text)}</li>`).join('')}</ol>${due.length > 5 ? `<div class="hint mt">+ ${due.length - 5} more in Legal Compliance</div>` : ''}` : ''}
+    <div class="sec">Top items</div>
+    <ol class="ux-list">${top.map(row).join('')}</ol>
+    ${list.length > top.length ? `<div class="hint mt">+ ${(list.length - top.length).toLocaleString('en-IN')} more in My Work</div>` : ''}
   </div></div>`;
 }
 function uxCountUp() {
   document.querySelectorAll('[data-count]').forEach(el => {
     const to = +el.dataset.count, t0 = performance.now();
-    const step = t => { const k = Math.min(1, (t - t0) / 650); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+    const step = t => { const k = Math.min(1, (t - t0) / 650); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))).toLocaleString('en-IN'); if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   });
 }
 const _home = VIEWS.home;
+/* At a glance: one panel with the whole picture. Each number appears once; the blocks it replaces are removed below. */
+function uxGlance() {
+  const docs = L(), iss = openIssues(), mine = myIssues(), appr = pendingApprovals().length;
+  const hi = iss.filter(i => i.sev === 'high').length;
+  const isLR = i => i.kind === 'loa' || /^M-MMC|^M-INDEXP/.test(i.code || '');
+  const lr = iss.filter(isLR).length;
+  const rows = Object.keys(OWNERS).map(o => ({ o, open: iss.filter(i => i.owner === o).length, high: iss.filter(i => i.owner === o && i.sev === 'high').length, mine: mine.filter(i => i.owner === o).length })).filter(r => r.open);
+  const kpi = (n, l, click, tone) => `<button class="ux-glance-k ${tone || ''}" onclick="${click}"><b data-count="${n}">${Number(n).toLocaleString('en-IN')}</b><span>${l}</span></button>`;
+  return `<div class="card ux-glance" style="margin-bottom:14px"><div class="hd"><h3>At a glance</h3><span class="sp"></span><span class="hint">every number here opens its list</span></div><div class="bd">
+    <div class="ux-glance-row">
+      ${kpi(docs.length, 'doctors', "go('master')")}
+      ${kpi(iss.length, 'open items · ' + hi.toLocaleString('en-IN') + ' High', "go('nc')", hi ? 'bad' : '')}
+      ${kpi(appr, 'approvals waiting', "go('approvals')", appr ? 'warn' : '')}
+      ${kpi(lr, 'LOA & registration to act on', "go('nc',{owner:'med'})", lr ? 'warn' : '')}
+      ${kpi(mine.length, 'waiting for you', "go('work')", '')}
+    </div>
+    <table class="ux-glance-t"><thead><tr><th>Area</th><th style="text-align:right">Open</th><th style="text-align:right">High</th><th style="text-align:right">Waiting for you</th><th></th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><span class="badge ${OWNER_BADGE[r.o]}">${OWNERS[r.o]}</span></td><td style="text-align:right"><b>${r.open.toLocaleString('en-IN')}</b></td><td style="text-align:right">${r.high.toLocaleString('en-IN')}</td><td style="text-align:right">${r.mine.toLocaleString('en-IN')}</td><td><button class="btn sm" onclick="go('nc',{owner:'${r.o}'})">Open →</button></td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
 VIEWS.home = function () {
   _home();
   const t = uxTodo();
-  if (t) $('#view').insertAdjacentHTML('afterbegin', t);
+  // 1) remove blocks that repeat the at-a-glance numbers
+  const view = $('#view');
+  view.querySelectorAll('.hello .btn.pri').forEach(b => b.remove());
+  view.querySelectorAll('.card').forEach(c => {
+    const h = c.querySelector('.hd h3');
+    if (h && /^Open non-compliances$/.test(h.textContent.trim())) c.remove();
+  });
+  // the 'medical · HR items open' line in Needs attention repeats the glance table
+  view.querySelectorAll('.bd > *').forEach(x => { if (/HR items open|without a CV/.test(x.textContent)) x.remove(); });
+  if (t) {
+    // 2) the to-do panel keeps the list (LOA items and top items); its tiles and owner buttons are in the glance table now
+    view.insertAdjacentHTML('afterbegin', t);
+    view.querySelectorAll('.ux-todo .ux-tiles, .ux-todo .ux-owners').forEach(x => x.remove());
+  }
+  // the glance panel shows for every role, including Viewer (who has no to-do items)
+  view.insertAdjacentHTML('afterbegin', uxGlance());
   uxCountUp();
 };
 
@@ -302,6 +365,9 @@ VIEWS.nc = function (o = {}) {
   return _nc(o);
 };
 
+/* print: only the consent form */
+(function () { const st = document.createElement('style'); st.textContent = '@media print{body.ux-printing *{visibility:hidden}body.ux-printing #mbox,body.ux-printing #mbox *{visibility:visible}body.ux-printing #mbox{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:0}body.ux-printing #mbox .ft{display:none}}'; document.head.appendChild(st); })();
+
 /* ---------- 5b. page change animation ---------- */
 const _go3 = go;
 go = function (k, o) {
@@ -361,6 +427,77 @@ async function uxReadPan(id) {
     msg.style.color = 'var(--warn)';
   }
   toast('PAN card v' + v + ' saved for ' + d.name + ' — logged');
+}
+
+
+/* ---------- 7. DPDP privacy notice & consent form, filled from the doctor's record ----------
+   Fills only what the app already holds. Personal numbers are masked. The grievance officer and
+   the DPO contact are NOT in the app: they are left as a marked gap for Legal to complete before the
+   form is given to any doctor. Recording a date changes only that date (HR Head / Admin), and is logged. */
+const UX_NOTICE_VERSION = 'DPDP-NOTICE-v1';
+const UX_PURPOSES = ['Engaging you as a visiting, fixed-term or locum doctor, and keeping your contract (letter of appointment) on file',
+  'Paying your fees and deducting tax at source, which needs your PAN and bank account details',
+  'Meeting legal and accreditation duties: medical council registration (MMC/NMC), indemnity cover, and hospital accreditation',
+  'Contacting you about your roster, contract, documents and important notices'];
+const UX_LAST4 = v => v ? '•••• ' + String(v).replace(/\s/g, '').slice(-4) : '';
+function uxFormData(d) {
+  const has = k => d[k] != null && d[k] !== '';
+  const collected = [];
+  if (has('name')) collected.push('Name and doctor code');
+  if (has('spec')) collected.push('Speciality');
+  if (has('email') || has('mobile')) collected.push('Contact details (email and mobile)');
+  if (has('pan')) collected.push('PAN (shown masked)');
+  if (has('bank')) collected.push('Bank account (shown masked)');
+  if (has('mmcNo')) collected.push('Medical council registration number and validity');
+  if (has('start') || has('end')) collected.push('Contract (LOA) start and end dates');
+  if (has('qual') || has('ugDegree') || has('pgDegree')) collected.push('Qualifications and education documents');
+  if (has('indemDate')) collected.push('Professional indemnity details');
+  return { collected, gaps: [
+    !d.email && 'Email address', !d.mobile && 'Mobile number', !d.pan && 'PAN', !d.bank && 'Bank account',
+    'Grievance officer name and contact (Legal to fill in)', 'Data protection officer contact (Legal to fill in)' ].filter(Boolean) };
+}
+function uxConsentCard(d) {
+  const notice = d.dpdpNotice ? fmt(d.dpdpNotice) : 'not given', consent = d.dpdpConsent ? fmt(d.dpdpConsent) : 'not recorded';
+  const can1 = canEditField('dpdpNotice'), fd = uxFormData(d);
+  return `<div class="card bd ux-idrow"><div class="row" style="margin-bottom:6px"><b>DPDP privacy notice &amp; consent</b><span class="sp"></span>
+      <button class="btn sm" onclick="uxConsentForm('${d.id}')">📄 Open auto-filled form</button></div>
+    <dl class="kv" style="margin:0"><dt>Notice given</dt><dd>${notice}</dd><dt>Consent recorded</dt><dd>${consent}</dd>
+      <dt>Form gaps</dt><dd>${fd.gaps.length ? `<span class="badge b-warn">${fd.gaps.length} to complete</span>` : '<span class="badge b-ok">complete</span>'}</dd></dl>
+    ${can1 ? '' : '<div class="hint mt">Only HR Head or Admin can record the notice or consent date.</div>'}</div>`;
+}
+function uxConsentForm(id) {
+  const d = docById(id); if (!d) return;
+  const fd = uxFormData(d), today = fmt(isoLocal(new Date()));
+  const canRec = canEditField('dpdpNotice');
+  const row = (k, v) => `<tr><th style="text-align:left;width:34%;padding:4px 8px">${k}</th><td style="padding:4px 8px">${v}</td></tr>`;
+  modal('DPDP privacy notice & consent — ' + esc(fullName(d)), `
+    <div id="uxForm" class="ux-form">
+      <h3 style="margin:0 0 4px">Privacy notice and consent for doctors</h3>
+      <div class="hint">Notice version ${UX_NOTICE_VERSION} · issued ${today} · Gleneagles Hospital, Parel, Mumbai (Data Fiduciary)</div>
+      <table style="width:100%;border-collapse:collapse;margin-top:8px">
+        ${row('Doctor', esc(fullName(d)))}${row('Doctor code', esc(d.drCode || '—'))}${row('Speciality', esc(d.spec || '—'))}
+        ${row('Email', esc(d.email || '—'))}${row('Mobile', d.mobile ? UX_LAST4(d.mobile) : '—')}${row('PAN', d.pan ? UX_LAST4(d.pan) : '—')}
+      </table>
+      <p><b>What we collect:</b> ${fd.collected.length ? fd.collected.map(esc).join('; ') : 'to be confirmed'}.</p>
+      <p><b>Why:</b></p><ul>${UX_PURPOSES.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <p><b>How long:</b> as set in the hospital retention schedule (Legal Compliance). Records are not kept longer than needed.</p>
+      <p><b>Your rights:</b> you may ask for a summary of your data, a correction, or erasure; you may withdraw consent at any time; and you may complain. We answer within 90 days.</p>
+      <p><b>Grievance officer:</b> <span class="badge b-warn">[name and contact — Legal to fill in]</span><br><b>Data protection officer:</b> <span class="badge b-warn">[contact — Legal to fill in]</span></p>
+      <div class="note warn">Before giving this form to a doctor, complete the gaps: ${fd.gaps.map(esc).join(', ')}.</div>
+      <p style="margin-top:14px">Consent: I have read this notice. I agree that the hospital may use my data for the purposes above. I can withdraw consent at any time.</p>
+      <div class="grid g2" style="margin-top:18px"><div>Doctor's signature: ______________________</div><div>Date: ______________</div></div>
+    </div>
+    ${canRec ? '' : '<div class="hint mt">View only: your role cannot record the notice or consent date.</div>'}`,
+    [{ t: 'Close' }, { t: 'Print form', fn: () => { document.body.classList.add('ux-printing'); window.print(); setTimeout(() => document.body.classList.remove('ux-printing'), 300); return false; } },
+     ...(canRec ? [{ t: 'Notice given today', fn: () => uxRecordDpdp(d, 'dpdpNotice') }, { t: 'Doctor signed: record consent', pri: 1, fn: () => uxRecordDpdp(d, 'dpdpConsent') }] : [])]);
+}
+function uxRecordDpdp(d, key) {
+  if (!canEditField(key)) { toast('Your role cannot record this'); return; }
+  const old = d[key] || '', today = isoLocal(new Date());
+  if (old && !window.confirm(`${COL[key].label} is already ${fmt(old)}. Replace it with today?`)) return;
+  setVal(d, key, today);
+  log('EDIT', d.drCode || d.id, COL[key].label, old ? showVal(key, old) : '', showVal(key, today), 'DPDP notice ' + UX_NOTICE_VERSION + ' · recorded from consent form');
+  save(); closeModal(); openDoc(d.id, 'Overview'); rerender(); toast(COL[key].label + ' recorded — logged');
 }
 
 /* first sign-in: the tour, once per user */
